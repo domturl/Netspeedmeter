@@ -154,6 +154,7 @@ fun DashboardScreen(
     // Dynamic UI options mapped to settings
     val isServiceRunning = remember { mutableStateOf(isServiceActiveCheck()) }
     val floatingEnabled = remember { mutableStateOf(settingsManager.floatingOverlayEnabled) }
+    val statusIconEnabled = remember { mutableStateOf(settingsManager.statusBarIconEnabled) }
     val compactMode = remember { mutableStateOf(settingsManager.compactMode) }
     val colorScheme = remember { mutableStateOf(settingsManager.colorScheme) }
     val opacity = remember { mutableStateOf(settingsManager.opacity) }
@@ -225,6 +226,9 @@ fun DashboardScreen(
     }
 
     val appBackground = Color(0xFFF7F2FA)
+
+    // Mirrors OverlayService.statusBarIconWanted(): never leave the user with no readout at all.
+    val showStatusIcon = statusIconEnabled.value || !(floatingEnabled.value && hasOverlayPermission.value)
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -334,7 +338,7 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            StatusBarIconPreview(
+                            if (showStatusIcon) StatusBarIconPreview(
                                 downloadBps = 1530920L,
                                 uploadBps = 94208L,
                                 useBits = useBits.value,
@@ -361,7 +365,10 @@ fun DashboardScreen(
                     val previewDlText = SpeedFormatter.formatFull(1530920L, useBits.value)
                     val previewUlText = SpeedFormatter.formatFull(94208L, useBits.value)
                     Text(
-                        text = "Status bar icon (left)" + (if (floatingEnabled.value) " and floating pill (right)" else "") +
+                        text = listOfNotNull(
+                            if (showStatusIcon) "Status bar icon (left)" else null,
+                            if (floatingEnabled.value) "floating pill (right)" else null
+                        ).joinToString(" and ").replaceFirstChar { it.uppercase() } +
                             " showing $previewDlText ↓ and $previewUlText ↑",
                         color = Color(0xFF49454F),
                         fontSize = 11.sp,
@@ -624,6 +631,45 @@ fun DashboardScreen(
                                 uncheckedTrackColor = Color(0xFFE7E0EC)
                             ),
                             modifier = Modifier.testTag("floating_overlay_switch")
+                        )
+                    }
+
+                    // Status bar icon on/off (only meaningful while the floating pill is on)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Also Show Speed in Status Bar",
+                                color = if (floatingEnabled.value) Color(0xFF1C1B1F) else Color(0xFF79747E),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (floatingEnabled.value)
+                                    "Turn off to use only the floating pill. Android's status bar icons are a fixed small size, so its text can't be enlarged."
+                                else
+                                    "The status bar icon is always shown while the floating pill is off.",
+                                color = Color(0xFF49454F),
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = showStatusIcon,
+                            enabled = floatingEnabled.value,
+                            onCheckedChange = { checked ->
+                                statusIconEnabled.value = checked
+                                settingsManager.statusBarIconEnabled = checked
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = themeColor,
+                                uncheckedThumbColor = Color(0xFF79747E),
+                                uncheckedTrackColor = Color(0xFFE7E0EC)
+                            ),
+                            modifier = Modifier.testTag("status_bar_icon_switch")
                         )
                     }
 

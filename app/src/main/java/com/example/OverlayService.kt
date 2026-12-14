@@ -78,6 +78,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         // bar icon must not be hidden as a "silent" notification.
         const val CHANNEL_ID = "net_speed_status_bar"
         private const val LEGACY_CHANNEL_ID = "net_speed_monitor_channel"
+        // Minimum-importance channel used when only the floating pill should be visible:
+        // Android requires a notification for the service but keeps MIN ones out of the status bar.
+        const val QUIET_CHANNEL_ID = "net_speed_background"
         const val ACTION_STOP_SERVICE = "com.example.ACTION_STOP_SERVICE"
 
         fun formatSpeed(bytesPerSec: Long, useBits: Boolean = true): Pair<String, String> =
@@ -129,6 +132,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private var lastTxBytes = -1L
     private var lastSampleTime = -1L
     private var stoppedByUser = false
+    private var quietNotificationPosted = false
 
     private val contentIntent by lazy {
         PendingIntent.getActivity(
@@ -181,7 +185,10 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
             "is_locked" -> isLocked = settingsManager.isLocked
             "last_x", "last_y" -> moveOverlayToSavedPosition()
-            SettingsManager.KEY_FLOATING_OVERLAY -> ensureOverlayState()
+            SettingsManager.KEY_FLOATING_OVERLAY, SettingsManager.KEY_STATUS_BAR_ICON -> {
+                ensureOverlayState()
+                postNotification(downloadSpeedBps.longValue, uploadSpeedBps.longValue)
+            }
             "update_interval_ms" -> restartSampling()
         }
     }
@@ -294,10 +301,44 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             notificationManager.createNotificationChannel(channel)
+
+            val quiet = NotificationChannel(
+                QUIET_CHANNEL_ID,
+                getString(R.string.quiet_channel_name),
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = getString(R.string.quiet_channel_description)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                setShowBadge(false)
+            }
+            notificationManager.createNotificationChannel(quiet)
         }
     }
 
+    /** The status bar icon is hidden only when the user asked and the floating pill is on screen. */
+    private fun statusBarIconWanted(): Boolean =
+        settingsManager.statusBarIconEnabled ||
+            !(settingsManager.floatingOverlayEnabled && Settings.canDrawOverlays(this))
+
+    private fun buildQuietNotification(): Notification =
+        NotificationCompat.Builder(this, QUIET_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_speed)
+            .setContentTitle(getString(R.string.quiet_notification_title))
+            .setContentText(getString(R.string.notification_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setLocalOnly(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(contentIntent)
+            .addAction(0, getString(R.string.action_stop), stopIntent)
+            .build()
+
     private fun buildNotification(dlBps: Long, ulBps: Long): Notification {
+        if (!statusBarIconWanted()) return buildQuietNotification()
         val bits = settingsManager.useBits
         val dl = SpeedFormatter.formatFull(dlBps, bits)
         val ul = SpeedFormatter.formatFull(ulBps, bits)
@@ -323,6 +364,13 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     private fun postNotification(dlBps: Long, ulBps: Long) {
         if (stoppedByUser) return
+        if (!statusBarIconWanted()) {
+            // Static notification: no need to redraw it every second.
+            if (quietNotificationPosted) return
+            quietNotificationPosted = true
+        } else {
+            quietNotificationPosted = false
+        }
         try {
             notificationManager.notify(NOTIFICATION_ID, buildNotification(dlBps, ulBps))
         } catch (e: Exception) {

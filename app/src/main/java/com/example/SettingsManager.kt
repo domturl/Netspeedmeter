@@ -16,6 +16,14 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean(KEY_FLOATING_OVERLAY, false)
         set(value) = prefs.edit().putBoolean(KEY_FLOATING_OVERLAY, value).apply()
 
+    /**
+     * Show the live speed as the status bar icon. Only honoured while the floating pill is
+     * actually showing; otherwise the status bar icon is the only readout and stays on.
+     */
+    var statusBarIconEnabled: Boolean
+        get() = prefs.getBoolean(KEY_STATUS_BAR_ICON, true)
+        set(value) = prefs.edit().putBoolean(KEY_STATUS_BAR_ICON, value).apply()
+
     var compactMode: Boolean
         get() = prefs.getBoolean("compact_mode", true)
         set(value) = prefs.edit().putBoolean("compact_mode", value).apply()
@@ -62,6 +70,7 @@ class SettingsManager(context: Context) {
 
     companion object {
         const val KEY_FLOATING_OVERLAY = "floating_overlay_enabled"
+        const val KEY_STATUS_BAR_ICON = "status_bar_icon_enabled"
     }
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {

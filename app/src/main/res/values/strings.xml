@@ -4,4 +4,7 @@
     <string name="channel_description">Shows the current download and upload rate in the status bar</string>
     <string name="notification_text">Tap to open settings</string>
     <string name="action_stop">Stop</string>
+    <string name="quiet_channel_name">Floating display running</string>
+    <string name="quiet_channel_description">Required while only the floating speed pill is shown; kept out of the status bar</string>
+    <string name="quiet_notification_title">Floating speed display is on</string>
 </resources>
